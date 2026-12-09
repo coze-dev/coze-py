@@ -690,7 +690,7 @@ class ChatClient(object):
             if poll_timeout is not None and int(time.time()) - start > poll_timeout:
                 try:
                     # too long, cancel chat
-                    self.cancel(conversation_id=chat.conversation_id, chat_id=chat.id)
+                    chat = self.cancel(conversation_id=chat.conversation_id, chat_id=chat.id)
                     return ChatPoll(chat=chat)
                 except CozeAPIError as e:
                     if e.code == 4104:
