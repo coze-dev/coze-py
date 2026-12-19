@@ -54,11 +54,28 @@ def http_base_url_to_ws(base_url: str) -> str:
         raise ValueError("base_url cannot be empty")
     if not base_url.startswith("https://"):
         raise ValueError("base_url must start with 'https://'")
-    base_url = base_url.replace("https://", "wss://")
 
-    if "api-" in base_url:
-        return base_url.replace("api-", "ws-")
-    return base_url.replace("api.", "ws.")
+    # Only the host name is rewritten. Replacing in the whole URL also
+    # rewrites matching text in the path, and a path containing api-
+    # stopped the host from being converted at all.
+    from urllib.parse import urlsplit, urlunsplit
+
+    parts = urlsplit(base_url)
+    host = parts.hostname or ""
+    if host.startswith("api-"):
+        host = "ws-" + host[len("api-") :]
+    elif host.startswith("api."):
+        host = "ws." + host[len("api.") :]
+
+    netloc = f"[{host}]" if ":" in host else host
+    if parts.port:
+        netloc = f"{netloc}:{parts.port}"
+    if parts.username:
+        userinfo = parts.username
+        if parts.password:
+            userinfo = f"{userinfo}:{parts.password}"
+        netloc = f"{userinfo}@{netloc}"
+    return urlunsplit(("wss", netloc, parts.path, parts.query, parts.fragment))
 
 
 def remove_none_values(d: dict) -> dict:
