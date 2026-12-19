@@ -8,7 +8,7 @@ from cozepy import COZE_COM_BASE_URL
 from cozepy.bots import BotMode
 from cozepy.enterprises.members import EnterpriseMember, EnterpriseMemberRole
 from cozepy.model import HTTPResponse
-from cozepy.util import anext, base64_encode_string, dump_exclude_none, random_hex, remove_url_trailing_slash
+from cozepy.util import anext, base64_encode_string, dump_exclude_none, http_base_url_to_ws, random_hex, remove_url_trailing_slash
 
 
 class ListAsyncIterator:
@@ -94,3 +94,13 @@ def test_dump_exclude_none():
     # list
     assert [1] == dump_exclude_none([1])
     assert dump_exclude_none(None) is None
+
+
+def test_http_base_url_to_ws():
+    assert http_base_url_to_ws("https://api.coze.com") == "wss://ws.coze.com"
+    assert http_base_url_to_ws("https://api.coze.cn") == "wss://ws.coze.cn"
+    assert http_base_url_to_ws("https://api-foo.example.com") == "wss://ws-foo.example.com"
+    # matching text in the path is left alone and does not block the host rewrite
+    assert http_base_url_to_ws("https://api.coze.com/api-v1/chat") == "wss://ws.coze.com/api-v1/chat"
+    assert http_base_url_to_ws("https://example.com/api.coze.com") == "wss://example.com/api.coze.com"
+    assert http_base_url_to_ws("https://api.coze.com:8443/v1") == "wss://ws.coze.com:8443/v1"
