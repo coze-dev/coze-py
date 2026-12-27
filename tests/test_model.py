@@ -15,6 +15,27 @@ def mock_sync_handler(d: Dict[str, str], response: Response):
     return d
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fields", [["event", "data"], ["id", "event", "data"]])
+async def test_stream_ignores_sse_comments(fields):
+    response = mock_response()._raw_response
+    lines = [": connected", ""]
+    expected = []
+    for index in ("1", "2"):
+        event = {"event": "delta", "data": f"part:{index}"}
+        if "id" in fields:
+            event["id"] = index
+            lines.append(f"id: {index}")
+        lines.extend(["event: delta", ": ping", f"data: part:{index}", "", ":", ""])
+        expected.append(event)
+
+    sync = Stream(response, iter(lines), fields, mock_sync_handler)
+    assert list(sync) == expected
+
+    stream = AsyncStream(to_async_iterator(lines), fields, mock_sync_handler, response)
+    assert [item async for item in stream] == expected
+
+
 class TestSyncStream:
     def test_sync_stream_invalid_event(self):
         items = ["event:x"]
