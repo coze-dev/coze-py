@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from cozepy import AppType, AsyncCoze, AsyncTokenAuth, Coze, TokenAuth
+from cozepy import AppType, AsyncCoze, AsyncTokenAuth, Coze, CozeAPIError, TokenAuth
 from cozepy.api_apps import APIApp
 from cozepy.api_apps.events import APIAppEvent
 from cozepy.util import random_hex
@@ -84,6 +84,31 @@ def mock_list_api_app(respx_mock, total_count, page):
         )
     )
     return logid
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("tokens", [[None], [""], ["first"], ["second", "first"]])
+async def test_token_pagination_rejects_stalled_cursor(respx_mock, use_async, tokens):
+    # Limit responses so a regression cannot hang the test.
+    route = respx_mock.get("https://api.coze.com/v1/api_apps").mock(
+        side_effect=[
+            httpx.Response(200, json={"items": [], "has_more": True, "next_page_token": token}) for token in tokens
+        ]
+    )
+
+    if use_async:
+        async_client = AsyncCoze(auth=AsyncTokenAuth(token="token"))
+        async_pages = await async_client.api_apps.list(page_token="first")
+        with pytest.raises(CozeAPIError, match="next_page_token"):
+            async for _ in async_pages:
+                pass
+    else:
+        client = Coze(auth=TokenAuth(token="token"))
+        pages = client.api_apps.list(page_token="first")
+        with pytest.raises(CozeAPIError, match="next_page_token"):
+            list(pages)
+    assert route.call_count == len(tokens)
 
 
 @pytest.mark.respx(base_url="https://api.coze.com")
