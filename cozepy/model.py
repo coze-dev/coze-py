@@ -13,6 +13,7 @@ from typing import (
     Iterator,
     List,
     Optional,
+    Set,
     Tuple,
     TypeVar,
     Union,
@@ -24,7 +25,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 from typing_extensions import SupportsIndex
 
-from cozepy.exception import CozeInvalidEventError
+from cozepy.exception import CozeAPIError, CozeInvalidEventError
 from cozepy.log import log_debug
 
 if TYPE_CHECKING:
@@ -428,6 +429,14 @@ class TokenPagedResponse(Generic[T], abc.ABC):
         raise NotImplementedError
 
 
+def _advance_page_token(token: Optional[str], seen: Set[str], response: HTTPResponse) -> str:
+    # A missing cursor would restart the listing. A repeated one would replay a page.
+    if not token or token in seen:
+        raise CozeAPIError(msg="missing or repeated next_page_token", logid=response.logid)
+    seen.add(token)
+    return token
+
+
 class TokenPaged(PagedBase[T]):
     def __init__(
         self,
@@ -459,9 +468,10 @@ class TokenPaged(PagedBase[T]):
         yield self
 
         current_page = self
+        seen = {self.page_token}
         while TokenPaged._is_page_has_more(current_page):
             current_page = TokenPaged(
-                page_token=current_page._next_page_token or "",
+                page_token=_advance_page_token(current_page._next_page_token, seen, current_page.response),
                 page_size=self.page_size,
                 requestor=self._requestor,
                 request_maker=self._request_maker,
@@ -535,9 +545,10 @@ class AsyncTokenPaged(AsyncPagedBase[T]):
         yield self
 
         current_page = self
+        seen = {self.page_token}
         while AsyncTokenPaged._is_page_has_more(current_page):
             page: AsyncTokenPaged[T] = await AsyncTokenPaged.build(
-                page_token=current_page._next_page_token or "",
+                page_token=_advance_page_token(current_page._next_page_token, seen, current_page.response),
                 page_size=self.page_size,
                 requestor=self._requestor,
                 request_maker=self._request_maker,
